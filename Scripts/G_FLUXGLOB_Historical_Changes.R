@@ -63,6 +63,7 @@ FLUX_year <- FLUX_years |> st_drop_geometry() |> group_by(ID_Fig1, Year, cell, P
       ~ pmin(.x / quantile(.x, 0.99, na.rm = TRUE), 1), .names = "{.col}_norm")) |> rowwise() |> 
   mutate(Multifunctionality = exp(mean(log(c_across(ends_with("_norm")) + 1e-6), na.rm = TRUE))) |> ungroup()
 
+### Difference WITHIN Ecoregions
 Flux_long        <- FLUX_year |> dplyr::select(ID_Fig1, Year, cell, Period, Fn_geo, Fp_geo, Gc_geo, IcPl_geo, IcPi_geo, IcB_geo, Multifunctionality) |>
   pivot_longer(cols = c(Fn_geo, Fp_geo, Gc_geo, IcPl_geo, IcPi_geo, IcB_geo, Multifunctionality), names_to = "Flux", values_to = "Value")
 Baseline         <- Flux_long |> filter(Period == "Historical") |> group_by(ID_Fig1, Flux) |>
@@ -278,6 +279,7 @@ Recent_summary   <- Flux_z |> filter(Period == "Recent") |> group_by(ID_Fig1, Fl
     geom_point(data = Recent_summary |> dplyr::filter(Flux == "Multifunctionality"), 
                aes(x = median_recent, y = ID_plot, fill = significance), colour = "#DC143C", size = 3.5, 
                color = "black", shape = 21, show.legend = F) +
+    geom_label(x = 0, y = -0, tex = "AES") +
     scale_fill_manual(values = c("#DC143C", "white", "#F88379")) +
     scale_y_discrete(breaks = rev(as.character(1:38)),
                      labels = function(x) ifelse(as.numeric(as.character(x)) %% 2 == 1, x, "")) +
@@ -298,4 +300,9 @@ design <- "ABCGG
 
 (Figure_3 <- Figure_3A + Figure_3B + Figure_3C + Figure_3D + Figure_3E + Figure_3F + Figure_3G + plot_layout(design = design))
 
+### Diference ACROSS Ecoregions
+Flux_long_flower_plot = Flux_long |> dplyr::filter(Period == "Recent")
+
+#### Export the data  ----
+save(FLUXGLOB_community, file = "Outputs/FLUXGLOB/dat_proc/FLUXGLOB_community.RData")
 ggsave(Figure_3, filename = "FLUXGLOB/Raw/Figure_3_Eli.png", path = "Outputs/", device = "png", width = 14, height = 8, dpi = 300)  

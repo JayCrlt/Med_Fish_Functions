@@ -141,3 +141,54 @@ make_label <- function(id, eco) {
     eco_html <- gsub("\n", "<br>", eco_wrapped)
     if (n_lines == 1) { paste0("<b>", i, ".</b> ", eco_html, "<br>&nbsp;") } else {
       paste0("<b>", i, ".</b> ", eco_html)}})}
+
+
+# Petal function
+make_petal <- function(r0, r1, theta1, theta2, n = 120){
+  outer <- tibble(theta = seq(theta1, theta2, length.out = n), r = r1)
+  inner <- tibble(theta = seq(theta2, theta1, length.out = n), r = r0)
+  bind_rows(outer, inner) |> mutate(x = r*cos(theta), y = r*sin(theta))}
+
+
+# Flower Plot
+half_flower <- function(values, center, cols = flower_colors, bg = "grey92"){
+  stopifnot(length(values) == 6)
+  values  <- values[c(3,1,2,6,5,4)]
+  values  <- pmax(0, pmin(values, 1))
+  center  <- pmax(0, pmin(center, 1))
+  n       <- length(values)
+  inner_r <- 0.18
+  outer_r <- 1
+  angles  <- seq(pi, 0, length.out = n + 1)
+  gap     <- 0
+  op      <- par(mar = c(0,0,0,0), xpd = T)
+  on.exit(par(op))
+  plot(0,0, type = "n", asp = 1, axes = F, xlab = "", ylab = "", xlim = c(-1.15,1.15), ylim = c(-0.25,1.15))
+  for(i in seq_len(n)){
+    a1 <- angles[i] + gap
+    a2 <- angles[i+1] - gap
+    th <- seq(a1,a2,length.out=150)
+    polygon(c(inner_r*cos(th), outer_r*cos(rev(th))), c(inner_r*sin(th), outer_r*sin(rev(th))),
+            col = bg, border = "white", lwd = 2)}
+  for(i in seq_len(n)){
+    a1 <- angles[i] + gap
+    a2 <- angles[i+1] - gap
+    th <- seq(a1,a2,length.out=150)
+    r2 <- inner_r + values[i] * (outer_r - inner_r)
+    polygon(c(inner_r*cos(th), r2*cos(rev(th))), c(inner_r*sin(th), r2*sin(rev(th))),
+            col = cols[i], border = "black", lwd = 2)}
+  for(frac in c(0.25,0.50,0.75,1.00)){
+    r  <- inner_r + frac*(outer_r-inner_r)
+    th <- seq(0,pi,length.out=400)
+    lines(r*cos(th), r*sin(th), lty = 3, col = "black", lwd = 0.5)}
+  th <- seq(0,pi,length.out=400)
+  lines(outer_r*cos(th), outer_r*sin(th), lwd = 3, col = "grey45")
+  segments(x0 = -1, y0 = 0, x1 = 1, y1 = 0, lwd = 3, col = "grey45")
+  symbols(0, 0, circles = inner_r, inches = F, add = T, bg = "white", fg = "black", lwd = 3)
+  text(0, 0, labels = sprintf("%.0f",100*center), font = 2, cex = 3)
+  for(i in seq_len(n)){
+    a1    <- angles[i] + gap
+    a2    <- angles[i+1] - gap
+    th    <- seq(a1, a2, length.out = 150)
+    r_ref <- inner_r + ref[i] * (outer_r - inner_r)
+    lines(r_ref * cos(th), r_ref * sin(th), col = "#DC143C", lwd = 2, lty = 3)}}
