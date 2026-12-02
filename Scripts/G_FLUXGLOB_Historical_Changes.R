@@ -12,6 +12,7 @@ load("Outputs/FLUXGLOB/dat_proc/FLUXGLOB_with_fluxes.RData")
 ## Functions
 source("Scripts/00_functions_script.R")
 
+#### Computation (unchanged)          ----
 ## Merge Final dataset with feeding guilds
 ## One species has empty space
 FLUXGLOB_final$Species_FLUXGLOB[FLUXGLOB_final$Species_FLUXGLOB == "Symphodus doderleini "] = "Symphodus doderleini"
@@ -27,10 +28,11 @@ FLUXGLOB_community = FLUXGLOB_final |>
   summarise(Biomass = sum(Biomass), community_Fn = sum(community_Fn), community_Fp = sum(community_Fp),
             community_Gc = sum(community_Gc), .groups = "drop") 
 
-# Community computation at the trophic guild level
+# Community computation at the trophic guild level (abundance-weighted, same scaling as Fn, Fp, Gc)
 FLUXGLOB_community_comm = FLUXGLOB_final |> 
+  mutate(Ic_w = Ic_mean * Num / Haul_swept_area / (Haul_duration / 60 / 24)) |> 
   group_by(Haul_ID, cell, Depth, SBTemp, ID_Fig1, Year, Month, geometry, Feeding_mode) |> 
-  summarise(community_Ic = sum(Ic_mean), .groups = "drop") |> 
+  summarise(community_Ic = sum(Ic_w), .groups = "drop") |> 
   dplyr::filter(Feeding_mode %in% c("Benthivorous", "Generalist", "Planktivorous", "Piscivorous")) |> 
   mutate(Ic_plank = case_when(Feeding_mode == "Planktivorous" ~ community_Ic,
                               Feeding_mode == "Generalist" ~ 0.25 * community_Ic, TRUE ~ 0),
@@ -39,7 +41,7 @@ FLUXGLOB_community_comm = FLUXGLOB_final |>
          Ic_pisci = case_when(Feeding_mode == "Piscivorous"  ~ community_Ic,
                               Feeding_mode == "Generalist" ~ 0.25 * community_Ic, TRUE ~ 0)) |> 
   group_by(Haul_ID, cell, Depth, SBTemp, ID_Fig1, Year, Month, geometry) |> 
-  summarise(Ic_plank = sum(Ic_plank), Ic_benth = sum(Ic_benth), Ic_pisci = sum(Ic_pisci), .groups = "drop") 
+  summarise(Ic_plank = sum(Ic_plank), Ic_benth = sum(Ic_benth), Ic_pisci = sum(Ic_pisci), .groups = "drop")
 
 # Merge all results
 FLUXGLOB_community <- FLUXGLOB_community |> left_join(FLUXGLOB_community_comm |> sf::st_drop_geometry())
@@ -70,6 +72,7 @@ Baseline         <- Flux_long |> filter(Period == "Historical") |> group_by(ID_F
   summarise(Mean_hist = mean(Value, na.rm = TRUE), SD_hist = sd(Value, na.rm = TRUE), .groups = "drop")
 Flux_z           <- Flux_long |> left_join(Baseline, by = c("ID_Fig1","Flux")) |> mutate(Z = (Value - Mean_hist) / SD_hist) |>
   mutate(ID_plot = factor(as.character(ID_Fig1), levels = rev(as.character(1:38))))
+# NA -> 0 on purpose: ecoregions without a historical baseline (16) are drawn at 0, as a white dot with no interval
 Recent_summary   <- Flux_z |> filter(Period == "Recent") |> group_by(ID_Fig1, Flux) |>
   summarise(median_recent = median(Z, na.rm = TRUE), q25_recent = quantile(Z, 0.25, na.rm = TRUE),
             q75_recent    = quantile(Z, 0.75, na.rm = TRUE), .groups = "drop") |>
@@ -79,230 +82,69 @@ Recent_summary   <- Flux_z |> filter(Period == "Recent") |> group_by(ID_Fig1, Fl
                                            q75_recent > 0 ~ "Positive", TRUE ~ "Not significant"),
                                levels = c("Negative", "Not significant", "Positive")))
 
-(Figure_3A = ggplot() +
-  geom_vline(xintercept = 0, linetype = "dashed", colour = "black") + coord_cartesian(xlim = c(-3, 3)) +
-  geom_hline(yintercept = 7.5, linetype = "dotted", colour = "black") +
-  geom_hline(yintercept = 9.5, linetype = "dotted", colour = "black") +
-  geom_hline(yintercept = 12.5, linetype = "dotted", colour = "black") +
-  geom_hline(yintercept = 16.5, linetype = "dotted", colour = "black") +
-  geom_hline(yintercept = 29.5, linetype = "dotted", colour = "black") +    
-  geom_segment(data = Recent_summary |> dplyr::filter(Flux == "Gc_geo"), 
-               aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot), linewidth = 0) +
-  geom_point(data = filter(Flux_z |> dplyr::filter(Flux == "Gc_geo"), Period == "Historical"), aes(x = Z, y = ID_plot),
-             colour = "grey40", alpha = 0.05, size = 0.9, position = position_jitter(width = 0, height = 0.12, seed = 123)) +
-  geom_segment(data = Recent_summary |> dplyr::filter(Flux == "Gc_geo"), 
-               aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot),
-               color = "#0047AB", linewidth = 1) +
-  geom_point(data = Recent_summary |> dplyr::filter(Flux == "Gc_geo"), 
-             aes(x = median_recent, y = ID_plot, fill = significance), colour = "#0047AB", size = 3.5, 
-             color = "black", shape = 21, show.legend = F) +
-  scale_fill_manual(values = c("#0047AB", "white", "#6495ED")) +
-  scale_y_discrete(breaks = rev(as.character(1:38)),
-                   labels = function(x) ifelse(as.numeric(as.character(x)) %% 3 == 1, x, "")) +
-  labs(x = "", y = "Ecoregion", title = expression(bold("A.") ~ "Carbon Production")) +
-  theme_classic(base_size = 13) +
-  theme(strip.background = element_blank(),
-        strip.text = element_text(face = "bold"),
-        panel.spacing = unit(0.8, "cm"),
-        axis.title = element_blank(),
-        axis.text.y = element_text(size = 13),
-        axis.text.x = element_blank(),
-        axis.ticks.x = element_blank(),
-        axis.line.x = element_blank(),
-        panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8)))
+### Difference ACROSS Ecoregions
+Flux_long_flower_plot = Flux_long |> dplyr::filter(Period == "Recent")
 
-(Figure_3B = ggplot() +
-    geom_vline(xintercept = 0, linetype = "dashed", colour = "black") + coord_cartesian(xlim = c(-3, 3)) +
-    geom_hline(yintercept = 7.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 9.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 12.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 16.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 29.5, linetype = "dotted", colour = "black") +    
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "Fn_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot), linewidth = 0) +
-    geom_point(data = filter(Flux_z |> dplyr::filter(Flux == "Fn_geo"), Period == "Historical"), aes(x = Z, y = ID_plot),
-               colour = "grey40", alpha = 0.05, size = 0.9, position = position_jitter(width = 0, height = 0.12, seed = 123)) +
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "Fn_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot),
-                 color = "#4F7942", linewidth = 1) +
-    geom_point(data = Recent_summary |> dplyr::filter(Flux == "Fn_geo"), 
-               aes(x = median_recent, y = ID_plot, fill = significance), colour = "#4F7942", size = 3.5, 
-               color = "black", shape = 21, show.legend = F) +
-    scale_fill_manual(values = c("#4F7942", "white", "#93C572")) +
-    labs(x = "", y = "Ecoregion", title = expression(bold("B.") ~ "Nitrogen excretion")) +
-    theme_classic(base_size = 13) +
-    theme(strip.background = element_blank(),
-          strip.text = element_text(face = "bold"),
-          panel.spacing = unit(0.8, "cm"),
-          axis.title = element_blank(),
-          axis.text = element_blank(),
-          axis.ticks = element_blank(),
-          axis.line = element_blank(),
-          panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8)))
+#### Figure 3          ----
+# One function draws every panel. Rows run from ecoregion 38 (bottom) to 1 (top), so a dotted line at 7.5 lies
+# between ecoregions 31 and 32, and so on: these are the boundaries between the six regions.
+sig_levels   <- c("Negative", "Not significant", "Positive")
+dotted_rows  <- c(7.5, 9.5, 12.5, 16.5, 29.5)
+region_names <- tibble(label = c("Eastern Pacific", "Western Atlantic", "Eastern Atlantic",
+                                 "North & Baltic Sea", "Barents Sea", "Mediterranean Sea"),
+                       ID_plot = factor(c("9", "22", "26", "29", "31", "38"), levels = levels(Flux_z$ID_plot)))  # last ecoregion of each region
 
-(Figure_3C = ggplot() +
-    geom_vline(xintercept = 0, linetype = "dashed", colour = "black") + coord_cartesian(xlim = c(-3, 3)) +
-    geom_hline(yintercept = 7.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 9.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 12.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 16.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 29.5, linetype = "dotted", colour = "black") +    
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "Fp_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot), linewidth = 0) +
-    geom_point(data = filter(Flux_z |> dplyr::filter(Flux == "Fp_geo"), Period == "Historical"), aes(x = Z, y = ID_plot),
+flux_panel <- function(flux, letter, title, col, fills, y_axis = "none", x_axis = TRUE, x_title = "", region_text = FALSE) {
+  # y_axis: "none", "every3" (1, 4, 7, ...) or "every2" (1, 3, 5, ...); fills = Negative, Not significant, Positive
+  p <- ggplot() +
+    geom_vline(xintercept = 0, linetype = "dashed", colour = "black") +
+    geom_hline(yintercept = dotted_rows, linetype = "dotted", colour = "black") +
+    geom_point(data = dplyr::filter(Flux_z, Flux == flux, Period == "Historical"), aes(x = Z, y = ID_plot),
                colour = "grey40", alpha = 0.05, size = 0.9, position = position_jitter(width = 0, height = 0.12, seed = 123)) +
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "Fp_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot),
-                 color = "#F4C430", linewidth = 1) +
-    geom_point(data = Recent_summary |> dplyr::filter(Flux == "Fp_geo"), 
-               aes(x = median_recent, y = ID_plot, fill = significance), colour = "#F4C430", size = 3.5, 
-               color = "black", shape = 21, show.legend = F) +
-    scale_fill_manual(values = c("#F4C430", "white", "#FBEC5D")) +
-    labs(x = "Standardized flux anomaly (σ)", y = "Ecoregion", title = expression(bold("C.") ~ "Phosphorus excretion")) +
+    geom_segment(data = dplyr::filter(Recent_summary, Flux == flux),
+                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot), colour = col, linewidth = 1) +
+    geom_point(data = dplyr::filter(Recent_summary, Flux == flux),
+               aes(x = median_recent, y = ID_plot, fill = significance), colour = col, size = 3.5, shape = 21, show.legend = FALSE) +
+    scale_fill_manual(values = setNames(fills, sig_levels), drop = FALSE) +      # named, so a colour never moves to another class
+    coord_cartesian(xlim = c(-3, 3))
+  if (region_text)                                                               # region names inside the panel (panel G)
+    p <- p + geom_text(data = region_names, aes(x = -3.25, y = ID_plot, label = label), hjust = 0, fontface = "italic", size = 5)
+  {                                                  # y scale in EVERY panel: fixed row order with all 38 ecoregions (16 has no historical data)
+    k <- if (y_axis == "every2") 2 else 3
+    lv <- levels(Flux_z$ID_plot)
+    p <- p + scale_y_discrete(limits = lv, breaks = if (y_axis == "none") NULL else lv,
+                              labels = function(x) ifelse(as.numeric(as.character(x)) %% k == 1, x, ""))
+  }
+  p <- p + labs(x = x_title, y = "Ecoregion", title = as.expression(bquote(bold(.(letter)) ~ .(title)))) +
     theme_classic(base_size = 13) +
-    theme(strip.background = element_blank(),
-          strip.text = element_text(face = "bold"),
-          panel.spacing = unit(0.8, "cm"),
-          axis.title = element_blank(),
-          axis.text = element_blank(),
-          axis.ticks = element_blank(),
-          axis.line = element_blank(),
-          panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8)))
+    theme(strip.background = element_blank(), strip.text = element_text(face = "bold"), panel.spacing = unit(0.8, "cm"),
+          axis.title.y = element_blank(), axis.line = element_blank(),
+          panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8))
+  p <- p + if (y_axis == "none") theme(axis.text.y = element_blank(), axis.ticks.y = element_blank())
+           else theme(axis.text.y = element_text(size = 13),
+                    # ticks of rows WITHOUT a number in grey50, ticks of labelled rows in black (one colour per tick)
+                    axis.ticks.y = element_line(colour = ifelse(as.numeric(levels(Flux_z$ID_plot)) %% (if (y_axis == "every2") 2 else 3) == 1, "black", "grey50")))
+  p + if (x_axis) theme(axis.text.x = element_text(size = 13), axis.title.x = element_text(size = 15))
+      else theme(axis.text.x = element_blank(), axis.ticks.x = element_blank(), axis.title.x = element_blank())
+}
 
-(Figure_3D = ggplot() +
-    geom_vline(xintercept = 0, linetype = "dashed", colour = "black") + coord_cartesian(xlim = c(-3, 3)) +
-    geom_hline(yintercept = 7.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 9.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 12.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 16.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 29.5, linetype = "dotted", colour = "black") +    
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "IcB_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot), linewidth = 0) +
-    geom_point(data = filter(Flux_z |> dplyr::filter(Flux == "IcB_geo"), Period == "Historical"), aes(x = Z, y = ID_plot),
-               colour = "grey40", alpha = 0.05, size = 0.9, position = position_jitter(width = 0, height = 0.12, seed = 123)) +
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "IcB_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot),
-                 color = "#A300A3", linewidth = 1) +
-    geom_point(data = Recent_summary |> dplyr::filter(Flux == "IcB_geo"), 
-               aes(x = median_recent, y = ID_plot, fill = significance), colour = "#A300A3", size = 3.5, 
-               color = "black", shape = 21, show.legend = F) +
-    scale_fill_manual(values = c("#A300A3", "white", "#CF9FFF")) +
-    scale_y_discrete(breaks = rev(as.character(1:38)),
-                     labels = function(x) ifelse(as.numeric(as.character(x)) %% 3 == 1, x, "")) +
-    labs(x = "", y = "Ecoregion", title = expression(bold("D.") ~ "Benthivory")) +
-    theme_classic(base_size = 13) +
-    theme(strip.background = element_blank(),
-          strip.text = element_text(face = "bold"),
-          panel.spacing = unit(0.8, "cm"),
-          axis.title.y = element_blank(),
-          axis.text.y = element_text(size = 13),
-          axis.text.x = element_text(size = 13),
-          axis.title.x = element_text(size = 15),
-          panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8)))
-
-(Figure_3E = ggplot() +
-    geom_vline(xintercept = 0, linetype = "dashed", colour = "black") + coord_cartesian(xlim = c(-3, 3)) +
-    geom_hline(yintercept = 7.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 9.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 12.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 16.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 29.5, linetype = "dotted", colour = "black") +    
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "IcPi_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot), linewidth = 0) +
-    geom_point(data = filter(Flux_z |> dplyr::filter(Flux == "IcPi_geo"), Period == "Historical"), aes(x = Z, y = ID_plot),
-               colour = "grey40", alpha = 0.05, size = 0.9, position = position_jitter(width = 0, height = 0.12, seed = 123)) +
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "IcPi_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot),
-                 color = "#708090", linewidth = 1) +
-    geom_point(data = Recent_summary |> dplyr::filter(Flux == "IcPi_geo"), 
-               aes(x = median_recent, y = ID_plot, fill = significance), colour = "#708090", size = 3.5, 
-               color = "black", shape = 21, show.legend = F) +
-    scale_fill_manual(values = c("#708090", "white", "#7393B3")) +
-    labs(x = "Standardized flux anomaly (σ)", y = "Ecoregion", title = expression(bold("E.") ~ "Piscivory")) +
-    theme_classic(base_size = 13) +
-    theme(strip.background = element_blank(),
-          strip.text = element_text(face = "bold"),
-          panel.spacing = unit(0.8, "cm"),
-          axis.title.y = element_blank(),
-          axis.text.y = element_blank(),
-          axis.ticks.y = element_blank(),
-          axis.line.y = element_blank(),
-          axis.text.x = element_text(size = 13),
-          axis.title.x = element_text(size = 15),
-          panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8)))
-
-(Figure_3F = ggplot() +
-    geom_vline(xintercept = 0, linetype = "dashed", colour = "black") + coord_cartesian(xlim = c(-3, 3)) +
-    geom_hline(yintercept = 7.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 9.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 12.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 16.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 29.5, linetype = "dotted", colour = "black") +    
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "IcPl_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot), linewidth = 0) +
-    geom_point(data = filter(Flux_z |> dplyr::filter(Flux == "IcPl_geo"), Period == "Historical"), aes(x = Z, y = ID_plot),
-               colour = "grey40", alpha = 0.05, size = 0.9, position = position_jitter(width = 0, height = 0.12, seed = 123)) +
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "IcPl_geo"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot),
-                 color = "#D27D2D", linewidth = 1) +
-    geom_point(data = Recent_summary |> dplyr::filter(Flux == "IcPl_geo"), 
-               aes(x = median_recent, y = ID_plot, fill = significance), colour = "#D27D2D", size = 3.5, 
-               color = "black", shape = 21, show.legend = F) +
-    scale_fill_manual(values = c("#D27D2D", "white", "#FFAC1C")) +
-    labs(x = "", y = "Ecoregion", title = expression(bold("F.") ~ "Planktivory")) +
-    theme_classic(base_size = 13) +
-    theme(strip.background = element_blank(),
-          strip.text = element_text(face = "bold"),
-          panel.spacing = unit(0.8, "cm"),
-          axis.title.y = element_blank(),
-          axis.text.y = element_blank(),
-          axis.ticks.y = element_blank(),
-          axis.line.y = element_blank(),
-          axis.text.x = element_text(size = 13),
-          axis.title.x = element_text(size = 15),
-          panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8)))
-
-(Figure_3G = ggplot() +
-    geom_vline(xintercept = 0, linetype = "dashed", colour = "black") + coord_cartesian(xlim = c(-3, 3)) +
-    geom_hline(yintercept = 7.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 9.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 12.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 16.5, linetype = "dotted", colour = "black") +
-    geom_hline(yintercept = 29.5, linetype = "dotted", colour = "black") +    
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "Multifunctionality"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot), linewidth = 0) +
-    geom_point(data = filter(Flux_z |> dplyr::filter(Flux == "Multifunctionality"), Period == "Historical"), aes(x = Z, y = ID_plot),
-               colour = "grey40", alpha = 0.05, size = 0.9, position = position_jitter(width = 0, height = 0.12, seed = 123)) +
-    geom_segment(data = Recent_summary |> dplyr::filter(Flux == "Multifunctionality"), 
-                 aes(x = q25_recent, xend = q75_recent, y = ID_plot, yend = ID_plot),
-                 color = "#DC143C", linewidth = 1) +
-    geom_point(data = Recent_summary |> dplyr::filter(Flux == "Multifunctionality"), 
-               aes(x = median_recent, y = ID_plot, fill = significance), colour = "#DC143C", size = 3.5, 
-               color = "black", shape = 21, show.legend = F) +
-    geom_label(x = 0, y = -0, tex = "AES") +
-    scale_fill_manual(values = c("#DC143C", "white", "#F88379")) +
-    scale_y_discrete(breaks = rev(as.character(1:38)),
-                     labels = function(x) ifelse(as.numeric(as.character(x)) %% 2 == 1, x, "")) +
-    labs(x = "Standardized anomaly (σ)", y = "Ecoregion", title = expression(bold("G.") ~ "Multi-Fluxes Index")) +
-    theme_classic(base_size = 13) +
-    theme(strip.background = element_blank(),
-          strip.text = element_text(face = "bold"),
-          panel.spacing = unit(0.8, "cm"),
-          axis.title.y = element_blank(),
-          axis.line.y = element_blank(),
-          axis.text.y = element_text(size = 13),
-          axis.text.x = element_text(size = 13),
-          axis.title.x = element_text(size = 15),
-          panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8)))
+Figure_3A <- flux_panel("Gc_geo",   "A.", "Carbon Production",     "#0047AB", c("#0047AB", "white", "#6495ED"), y_axis = "every3", x_axis = FALSE)
+Figure_3B <- flux_panel("Fn_geo",   "B.", "Nitrogen excretion",    "#4F7942", c("#4F7942", "white", "#93C572"), x_axis = FALSE)
+Figure_3C <- flux_panel("Fp_geo",   "C.", "Phosphorus excretion",  "#F4C430", c("#F4C430", "white", "#FBEC5D"), x_axis = FALSE)
+Figure_3D <- flux_panel("IcB_geo",  "D.", "Benthivory",            "#A300A3", c("#A300A3", "white", "#CF9FFF"), y_axis = "every3")
+Figure_3E <- flux_panel("IcPi_geo", "E.", "Piscivory",             "#708090", c("#708090", "white", "#7393B3"), x_title = "Standardized flux anomaly (σ)")
+Figure_3F <- flux_panel("IcPl_geo", "F.", "Planktivory",           "#D27D2D", c("#D27D2D", "white", "#FFAC1C"))
+Figure_3G <- flux_panel("Multifunctionality", "G.", "Multi-Fluxes Index", "#DC143C", c("#DC143C", "white", "#F88379"),
+                        y_axis = "every2", x_title = "Standardized anomaly (σ)", region_text = TRUE)
 
 design <- "ABCGG
            DEFGG"
 
 (Figure_3 <- Figure_3A + Figure_3B + Figure_3C + Figure_3D + Figure_3E + Figure_3F + Figure_3G + plot_layout(design = design))
 
-### Diference ACROSS Ecoregions
-Flux_long_flower_plot = Flux_long |> dplyr::filter(Period == "Recent")
-
 #### Export the data  ----
 save(FLUXGLOB_community, file = "Outputs/FLUXGLOB/dat_proc/FLUXGLOB_community.RData")
-ggsave(Figure_3, filename = "FLUXGLOB/Raw/Figure_3_Eli.png", path = "Outputs/", device = "png", width = 14, height = 8, dpi = 300)  
+# Objects needed by FLUXGLOB_master.R (so it can run in a fresh session)
+save(FLUXGLOB_final, FLUX_years, Flux_z, Recent_summary, last_years, file = "Outputs/FLUXGLOB/dat_proc/FLUXGLOB_fig3_objects.RData")
+# NOTE: this overwrites the current Figure_3.png. Rename the file here if you want to keep the old one.
+ggsave(Figure_3, filename = "Figure_3.png", path = "Outputs/FLUXGLOB", device = "png", width = 14, height = 8, dpi = 300)
