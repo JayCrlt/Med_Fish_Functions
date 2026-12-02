@@ -23,3 +23,4 @@ Outputs/Graphical_Abstract/
 Outputs/Graphical_Abstract/Data/*.nc
 Outputs/FLUXGLOB/dat_proc/FLUXGLOB_Checkpoint
 Outputs/FLUXGLOB/dat_proc/FLUXGLOB_with_fluxes.RData
+Outputs/FLUXGLOB/dat_proc/FLUXGLOB_fig3_objects.RData
