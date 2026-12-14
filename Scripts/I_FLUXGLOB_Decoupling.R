@@ -1,27 +1,3 @@
-#### FLUXGLOB -- ONE script for everything after the Fig 3 script ----
-#
-# HOW TO USE
-#   1. Run your Fig 3 script. It must leave these objects in memory:
-#        FLUXGLOB_final, FLUX_years, Flux_z, Recent_summary, last_years
-#   2. Run this script from top to bottom (source() it, or run it block by block the first time).
-#   Slow steps are cached in Outputs/FLUXGLOB/dat_proc/cache. Set FORCE <- TRUE to recompute them.
-#
-# CONTENTS
-#    1  Haul x species biomass table
-#    2  Rarefied beta diversity per ecoregion-year (slow, cached)
-#    3  Cell-year table, biomass-free responses, ecoregion-year panel
-#    4  Functional redundancy: taxonomic vs functional turnover
-#    5  Link tests against turnover (circular-shift permutations) + slope-heterogeneity null
-#    6  Biomass vs taxonomic turnover: slopes, permutation tests, forest plot
-#    7  Decomposition of flux change, per flux (biomass vs composition)
-#    8  Elasticity (flux ~ biomass) with bootstrap + scenario curves (supplement)
-#    9  Change per ecoregion + FIGURE 4A (flux change vs biomass change)
-#   10  Abundance / body size / composition decomposition (FIGURE 4B), intervals, combined FIGURE 4
-#   11  Monte Carlo over the bioenergetic rate parameters
-#
-# NAMES: the ecoregion-year table is called ey_panel / ey2 (NOT 'panel'), objects from different steps
-# no longer overwrite each other, and map / select / compact are forced to purrr / dplyr versions.
-
 library(tidyverse) ; library(sf) ; library(betapart) ; library(pbapply) ; library(patchwork) ; library(Matrix)
 map <- purrr::map ; select <- dplyr::select ; compact <- purrr::compact ; filter <- dplyr::filter
 

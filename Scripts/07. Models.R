@@ -8,7 +8,7 @@ library("rnaturalearth") ; library("rnaturalearthdata") ; library("broom") ; lib
 ## Download data
 Env <- read.delim("Data/HAULS_DB_ENV_HINDCAST_COMPLETE_2024.csv", sep = ";")
 FD  <- read.delim("Data/Grid_taxfd.csv", sep = ",")
-reg <- st_read("Data/MSFD/MSFD_Regions_and_Subregions_LAEA_20221003.shp") |> select(regionName, geometry) |> st_zm(drop = TRUE)
+reg <- st_read("Data/MSFD/MSFD_Regions_and_Subregions_LAEA_20221003.shp") |> dplyr::select(regionName, geometry) |> st_zm(drop = TRUE)
 
 ## Charge from previous scripts
 load("Data/HAULS_DB_FPI.RData")
@@ -23,16 +23,16 @@ Env_FI = merge(Env, HAULS_DB_FPI, by = c("ids", "X", "Y", "YEAR")) |>
   mutate(GSA = as.character(GSA), MONTH = as.character(MONTH))
 merged_sf <- st_join(Slopes, st_as_sf(Env_FI, coords = c("X", "Y"), crs = 4326), join = st_nearest_feature) |> 
   dplyr::filter(Mf_trend_class %in% c("4. significantly positive", "1. significantly negative")) |> 
-  mutate(FPI_combined = coalesce(nearest_FPI, FPI_tot)) |> select(-c(nearest_FPI, FPI_tot)) |> 
+  mutate(FPI_combined = coalesce(nearest_FPI, FPI_tot)) |> dplyr::select(-c(nearest_FPI, FPI_tot)) |> 
   mutate(Mf_bin = ifelse(Multifunctionality_slope > 0, 1, 0), abs_botTemp_anom = abs(botTemp_anom),
          biom_bin = ifelse(Biomass_slope > 0, 1, 0)) |> rename(grid.id = HEX_ID) |>
   left_join((FD |> pivot_longer(cols = c(fdiv, feve, fric, fvuln, shannon_diversity, sp_richness), names_to = "metric", values_to = "value") |>
                group_by(grid.id, metric) |> filter(!is.na(value) & !is.na(YEAR)) |> filter(n() >= 2) |> do(tidy(lm(value ~ YEAR, data = .))) |>
-               filter(term == "YEAR") |> select(grid.id, metric, slope = estimate)) |> 
+               filter(term == "YEAR") |> dplyr::select(grid.id, metric, slope = estimate)) |> 
               pivot_wider(names_from = metric, values_from = slope, names_glue = "{metric}_slope"), by = "grid.id") |> 
   left_join(Medit_FunCatch_without_NA |> pivot_longer(cols = c(TOTAL_NUMBER_IN_THE_HAUL), names_to = "metric", values_to = "value") |>
               group_by(HEX_ID, metric) |> filter(!is.na(value) & !is.na(YEAR)) |> filter(n() >= 2) |> do(tidy(lm(value ~ YEAR, data = .))) |>
-              filter(term == "YEAR") |> select(HEX_ID, metric, slope = estimate) |> rename("grid.id" = "HEX_ID") |> 
+              filter(term == "YEAR") |> dplyr::select(HEX_ID, metric, slope = estimate) |> rename("grid.id" = "HEX_ID") |> 
               pivot_wider(names_from = metric, values_from = slope, names_glue = "{metric}_slope"), by = "grid.id") |> st_as_sf() |> 
   rename("abundance_change" = "TOTAL_NUMBER_IN_THE_HAUL_slope", "fdiv_change" = "fdiv_slope")
 
@@ -42,7 +42,7 @@ merged_sf <- st_join(Slopes, st_as_sf(Env_FI, coords = c("X", "Y"), crs = 4326),
 # merged_with_regions <- st_join(merged_sf, reg, join = st_within) ; sf::sf_use_s2(TRUE)
 
 ## Check correlation before modelling
-merged_sf |> st_drop_geometry() |> select(c(2:9, 65:79)) |> mutate(across(everything(), as.numeric)) |> 
+merged_sf |> st_drop_geometry() |> dplyr::select(c(2:9, 65:79)) |> mutate(across(everything(), as.numeric)) |> 
   cor(use = "pairwise.complete.obs") |> corrplot::corrplot(method = "color", type = "upper",  addCoef.col = "black", tl.cex = .7, number.cex = .5)
 
 ## General Model
@@ -56,7 +56,7 @@ model_std <- brm(Mf_bin ~ scale(botTemp_anom) + scale(DEPTH) + scale(chl) + scal
                  data = merged_sf, family = bernoulli(link = "logit"), cores = 3, chains = 3, iter = 10000)
 fixef(model_std)
 
-draws_df <- as_draws_df(model_std) |> select(matches("^b_")) |> pivot_longer(cols = everything(), names_to = "parameter", values_to = "value") |>
+draws_df <- as_draws_df(model_std) |> dplyr::select(matches("^b_")) |> pivot_longer(cols = everything(), names_to = "parameter", values_to = "value") |>
   mutate(parameter = gsub("^b_", "", parameter)) |> group_by(parameter) |>
   summarise(median = median(value), hdi_50_low  = hdi(value, ci = 0.50)$CI_low, hdi_50_high = hdi(value, ci = 0.50)$CI_high,
     hdi_95_low  = hdi(value, ci = 0.925)$CI_low, hdi_95_high = hdi(value, ci = 0.925)$CI_high, .groups = "drop") |> 
@@ -88,10 +88,10 @@ ce_FPI$FPI_combined$gam_upp = predict(mgcv::gam(upper__ ~ s(FPI_combined, k = 10
                                       newdata = ce_FPI$FPI_combined)
 ce_FPI$FPI_combined$gam_est = predict(mgcv::gam(estimate__ ~ s(FPI_combined, k = 10), data = ce_FPI$FPI_combined, family = gaussian()), 
                                       newdata = ce_FPI$FPI_combined)
-poly_low <- ce_FPI$FPI_combined %>% select(FPI_combined, gam_low) %>% rename(y = gam_low) %>% arrange(FPI_combined) %>%
-  mutate(ymin = 0) %>% select(FPI_combined, y, ymin)
-poly_upp <- ce_FPI$FPI_combined %>% select(FPI_combined, gam_upp) %>% rename(y = gam_upp) %>% arrange(FPI_combined) %>%
-  mutate(ymax = 1) %>% select(FPI_combined, y, ymax)
+poly_low <- ce_FPI$FPI_combined %>% dplyr::select(FPI_combined, gam_low) %>% rename(y = gam_low) %>% arrange(FPI_combined) %>%
+  mutate(ymin = 0) %>% dplyr::select(FPI_combined, y, ymin)
+poly_upp <- ce_FPI$FPI_combined %>% dplyr::select(FPI_combined, gam_upp) %>% rename(y = gam_upp) %>% arrange(FPI_combined) %>%
+  mutate(ymax = 1) %>% dplyr::select(FPI_combined, y, ymax)
 gradient_data <- expand.grid(x = seq(min(ce_FPI$FPI_combined$FPI_combined)+0.001, max(ce_FPI$FPI_combined$FPI_combined)-0.001, length.out = 500), 
                              y = seq(0.01, 0.99, length.out = 500)) |> mutate(fill_value = y)
 
@@ -127,10 +127,10 @@ ce_sbta$botTemp_anom$gam_upp = predict(mgcv::gam(upper__ ~ s(botTemp_anom, k = 1
                                       newdata = ce_sbta$botTemp_anom)
 ce_sbta$botTemp_anom$gam_est = predict(mgcv::gam(estimate__ ~ s(botTemp_anom, k = 10), data = ce_sbta$botTemp_anom, family = gaussian()), 
                                       newdata = ce_sbta$botTemp_anom)
-poly_low <- ce_sbta$botTemp_anom %>% select(botTemp_anom, gam_low) %>% rename(y = gam_low) %>% arrange(botTemp_anom) %>%
-  mutate(ymin = 0) %>% select(botTemp_anom, y, ymin)
-poly_upp <- ce_sbta$botTemp_anom %>% select(botTemp_anom, gam_upp) %>% rename(y = gam_upp) %>% arrange(botTemp_anom) %>%
-  mutate(ymax = 1) %>% select(botTemp_anom, y, ymax)
+poly_low <- ce_sbta$botTemp_anom %>% dplyr::select(botTemp_anom, gam_low) %>% rename(y = gam_low) %>% arrange(botTemp_anom) %>%
+  mutate(ymin = 0) %>% dplyr::select(botTemp_anom, y, ymin)
+poly_upp <- ce_sbta$botTemp_anom %>% dplyr::select(botTemp_anom, gam_upp) %>% rename(y = gam_upp) %>% arrange(botTemp_anom) %>%
+  mutate(ymax = 1) %>% dplyr::select(botTemp_anom, y, ymax)
 gradient_data <- expand.grid(x = seq(min(ce_sbta$botTemp_anom$botTemp_anom)+0.001, max(ce_sbta$botTemp_anom$botTemp_anom)-0.001, length.out = 500), 
                              y = seq(0.01, 0.995, length.out = 500)) |> mutate(fill_value = y)
 
@@ -165,10 +165,10 @@ ce_depth$DEPTH$gam_upp = predict(mgcv::gam(upper__ ~ s(DEPTH, k = 10), data = ce
                                        newdata = ce_depth$DEPTH)
 ce_depth$DEPTH$gam_est = predict(mgcv::gam(estimate__ ~ s(DEPTH, k = 10), data = ce_depth$DEPTH, family = gaussian()), 
                                        newdata = ce_depth$DEPTH)
-poly_low <- ce_depth$DEPTH %>% select(DEPTH, gam_low) %>% rename(y = gam_low) %>% arrange(DEPTH) %>%
-  mutate(ymin = 0) %>% select(DEPTH, y, ymin)
-poly_upp <- ce_depth$DEPTH %>% select(DEPTH, gam_upp) %>% rename(y = gam_upp) %>% arrange(DEPTH) %>%
-  mutate(ymax = 1) %>% select(DEPTH, y, ymax)
+poly_low <- ce_depth$DEPTH %>% dplyr::select(DEPTH, gam_low) %>% rename(y = gam_low) %>% arrange(DEPTH) %>%
+  mutate(ymin = 0) %>% dplyr::select(DEPTH, y, ymin)
+poly_upp <- ce_depth$DEPTH %>% dplyr::select(DEPTH, gam_upp) %>% rename(y = gam_upp) %>% arrange(DEPTH) %>%
+  mutate(ymax = 1) %>% dplyr::select(DEPTH, y, ymax)
 gradient_data <- expand.grid(x = seq(min(ce_depth$DEPTH$DEPTH)+0.001, max(ce_depth$DEPTH$DEPTH)-0.001, length.out = 500), 
                              y = seq(0.01, 0.995, length.out = 500)) |> mutate(fill_value = y)
 
@@ -203,10 +203,10 @@ ce_chl$chl$gam_upp = predict(mgcv::gam(upper__ ~ s(chl, k = 10), data = ce_chl$c
                                        newdata = ce_chl$chl)
 ce_chl$chl$gam_est = predict(mgcv::gam(estimate__ ~ s(chl, k = 10), data = ce_chl$chl, family = gaussian()), 
                                        newdata = ce_chl$chl)
-poly_low <- ce_chl$chl %>% select(chl, gam_low) %>% rename(y = gam_low) %>% arrange(chl) %>%
-  mutate(ymin = 0) %>% select(chl, y, ymin)
-poly_upp <- ce_chl$chl %>% select(chl, gam_upp) %>% rename(y = gam_upp) %>% arrange(chl) %>%
-  mutate(ymax = 1) %>% select(chl, y, ymax)
+poly_low <- ce_chl$chl %>% dplyr::select(chl, gam_low) %>% rename(y = gam_low) %>% arrange(chl) %>%
+  mutate(ymin = 0) %>% dplyr::select(chl, y, ymin)
+poly_upp <- ce_chl$chl %>% dplyr::select(chl, gam_upp) %>% rename(y = gam_upp) %>% arrange(chl) %>%
+  mutate(ymax = 1) %>% dplyr::select(chl, y, ymax)
 gradient_data <- expand.grid(x = seq(min(ce_chl$chl$chl)+0.001, max(ce_chl$chl$chl)-0.001, length.out = 500), 
                              y = seq(0.01, 0.995, length.out = 500)) |> mutate(fill_value = y)
 
@@ -241,10 +241,10 @@ ce_fdiv$fdiv_change$gam_upp = predict(mgcv::gam(upper__ ~ s(fdiv_change, k = 10)
                                       newdata = ce_fdiv$fdiv_change)
 ce_fdiv$fdiv_change$gam_est = predict(mgcv::gam(estimate__ ~ s(fdiv_change, k = 10), data = ce_fdiv$fdiv_change, family = gaussian()), 
                                       newdata = ce_fdiv$fdiv_change)
-poly_low <- ce_fdiv$fdiv_change %>% select(fdiv_change, gam_low) %>% rename(y = gam_low) %>% arrange(fdiv_change) %>%
-  mutate(ymin = 0) %>% select(fdiv_change, y, ymin)
-poly_upp <- ce_fdiv$fdiv_change %>% select(fdiv_change, gam_upp) %>% rename(y = gam_upp) %>% arrange(fdiv_change) %>%
-  mutate(ymax = 1) %>% select(fdiv_change, y, ymax)
+poly_low <- ce_fdiv$fdiv_change %>% dplyr::select(fdiv_change, gam_low) %>% rename(y = gam_low) %>% arrange(fdiv_change) %>%
+  mutate(ymin = 0) %>% dplyr::select(fdiv_change, y, ymin)
+poly_upp <- ce_fdiv$fdiv_change %>% dplyr::select(fdiv_change, gam_upp) %>% rename(y = gam_upp) %>% arrange(fdiv_change) %>%
+  mutate(ymax = 1) %>% dplyr::select(fdiv_change, y, ymax)
 gradient_data <- expand.grid(x = seq(min(ce_fdiv$fdiv_change$fdiv_change), max(ce_fdiv$fdiv_change$fdiv_change), length.out = 500), 
                              y = seq(0.01, 0.99, length.out = 500)) |> mutate(fill_value = y)
 

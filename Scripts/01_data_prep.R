@@ -171,14 +171,13 @@ P_diet <- ggplot(data_summary, aes(x = FoodTroph, y = p)) +
   theme(axis.title = element_text(size = 14),
         axis.text  = element_text(size = 12))
 
-Figure_S1 = C_diet + N_diet + P_diet + plot_annotation(tag_levels = 'A') & 
-  theme(plot.tag = element_text(size = 16, face = "bold"))
+Figure_S1 = C_diet + N_diet + P_diet + plot_annotation(tag_levels = 'A') #& theme(plot.tag = element_text(size = 16, face = "bold"))
 
 # Add estimates
 nutrients_imputed = nutrients_imputed |>
   mutate(Species = gsub("_", " ", Species)) |>
-  left_join((rfishbase::load_taxa() |> select(SpecCode, Species)), by = "Species") |> 
-  left_join((rfishbase::ecology() |> select(SpecCode, FoodTroph) |> group_by(SpecCode) |> 
+  left_join((rfishbase::load_taxa() |> dplyr::select(SpecCode, Species)), by = "Species") |> 
+  left_join((rfishbase::ecology() |> dplyr::select(SpecCode, FoodTroph) |> group_by(SpecCode) |> 
                summarise(FoodTroph = mean(FoodTroph))), by = "SpecCode") |> 
   dplyr::select(-SpecCode) |> 
   mutate(Diet_C = predict(model_C, newdata = pick(everything())),
@@ -218,7 +217,8 @@ lw_growth <- rfishbase::length_weight() |> group_by(SpecCode) |>
   summarise(lwa = mean(a, na.rm = T), lwb = mean(b, na.rm = T)) |>
   left_join(rfishbase::popgrowth() |> group_by(SpecCode) |>
               summarise(linf = mean(Loo, na.rm = T), K = mean(K, na.rm = T), t0 = mean(to, na.rm = T)), by = "SpecCode") |>
-  left_join(rfishbase::load_taxa() |> select(SpecCode, Species),  by = "SpecCode") |> select(Species, everything()) |>
+  left_join(rfishbase::load_taxa() |> dplyr::select(SpecCode, Species),  by = "SpecCode") |> 
+  dplyr::select(Species, everything()) |>
   mutate(t0 = ifelse(is.nan(t0), NA, t0)) |> dplyr::select(-SpecCode)
 
 lw_growth$Species <- gsub(" ", "_", lw_growth$Species)
@@ -371,9 +371,8 @@ Figure_S2_B <- Metabolic_model_data |>
             hjust = 0, vjust = 1.5, size = 5, parse = TRUE) +
   theme(axis.title = element_text(size = 16), axis.text  = element_text(size = 14))
 
-(Figure_S2 = Figure_S2_A + Figure_S2_B + plot_annotation(tag_levels = 'A') & 
-    theme(plot.tag = element_text(size = 16, face = "bold"),
-          axis.title = element_text(size = 16), axis.text  = element_text(size = 14)))
+(Figure_S2 = Figure_S2_A + Figure_S2_B + plot_annotation(tag_levels = 'A') )
+  #& theme(plot.tag = element_text(size = 16, face = "bold"), axis.title = element_text(size = 16), axis.text  = element_text(size = 14)))
 
 #### 7. Compilation  ----
 # Needed for the last phylogenetic imputation with body composition
@@ -392,12 +391,12 @@ All_Med <- B_Useful_species_list |>
            Species == "Liza aurata"           ~ "Chelon auratus",
            Species == "Liza saliens"          ~ "Chelon saliens",
            TRUE ~ Species)) |>
-  left_join(load_taxa() |> select(Genus, Family) |> distinct(), by = "Genus") |>
+  left_join(load_taxa() |> dplyr::select(Genus, Family) |> distinct(), by = "Genus") |>
   relocate(Family, .after = Genus) |>
   mutate(Genus = ifelse((is.na(Genus) & is.na(Family)) | Genus == "", word(Species, 1), Genus),
          Genus = ifelse(grepl("spp\\.", Species), word(Species, 1), Genus)) |>
-  left_join(load_taxa() |> select(Genus, Family) |> distinct(), by = "Genus") |>
-  relocate(Family.y, .after = Genus) |> select(-Family.x) |> rename(Family = Family.y) |>
+  left_join(load_taxa() |> dplyr::select(Genus, Family) |> distinct(), by = "Genus") |>
+  relocate(Family.y, .after = Genus) |> dplyr::select(-Family.x) |> rename(Family = Family.y) |>
   mutate(Family = case_when(Species == "Myctophidae" ~ "Myctophidae", 
                             Species == "Blenniidae"  ~ "Blenniidae", 
                             Species == "Triglidae"   ~ "Triglidae",
@@ -406,15 +405,15 @@ All_Med <- B_Useful_species_list |>
   rename(Qc = `C/DM`, Qn = `N/DM`, Qp = `P/DM`) |> mutate(Dataset = "B_Useful_MED") |> 
   
   ###### 7.2 Add CNP body composition ----
-bind_rows(nutrients_imputed |> select(Species, Family, CDM, NDM, PDM) |> 
+bind_rows(nutrients_imputed |> dplyr::select(Species, Family, CDM, NDM, PDM) |> 
             rename(Qc = CDM, Qn = NDM, Qp = PDM) |> mutate(Dataset = "Schiettekatte_2021") |> 
-            left_join(load_taxa() |> select(Species, Genus) |> distinct(), by = "Species") |> 
+            left_join(load_taxa() |> dplyr::select(Species, Genus) |> distinct(), by = "Species") |> 
             relocate(Genus, .before = Family)) |> filter(!is.na(Species)) |> 
   mutate(Species = gsub(" ", "_", Species)) |> 
   impute_trait_phylopars(trait_col = "Qc", phy = phy_lw) |>
   impute_trait_phylopars(trait_col = "Qn", phy = phy_lw) |>
   impute_trait_phylopars(trait_col = "Qp", phy = phy_lw) |> 
-  select(-c(Qc_type, Qn_type, Qp_type)) |> relocate(Dataset, .after = Qp) |> group_by(Species) |>
+  dplyr::select(-c(Qc_type, Qn_type, Qp_type)) |> relocate(Dataset, .after = Qp) |> group_by(Species) |>
   slice_max(order_by = (Dataset == "B_Useful_MED"), with_ties = FALSE) |> ungroup() |> 
   fill_trait_hierarchy("Qc") |> 
   fill_trait_hierarchy("Qn") |> 
@@ -424,10 +423,10 @@ bind_rows(nutrients_imputed |> select(Species, Family, CDM, NDM, PDM) |>
 mutate(Species = gsub("_", " ", Species)) |> 
   left_join(rfishbase::load_taxa(), by = "Species") |> 
   left_join(rfishbase::ecology(), by = "SpecCode", relationship = "many-to-many") |> 
-  select(c(1:7,51)) |> mutate(Species = gsub(" ", "_", Species)) |> 
+  dplyr::select(c(1:7,51)) |> mutate(Species = gsub(" ", "_", Species)) |> 
   rename(Genus = Genus.x, Family = Family.x) |> 
   impute_trait_phylopars(trait_col = "FoodTroph", phy = phy_lw) |> 
-  fill_trait_hierarchy("FoodTroph") |> select(-FoodTroph_type) |> 
+  fill_trait_hierarchy("FoodTroph") |> dplyr::select(-FoodTroph_type) |> 
   mutate(Dc = predict(model_C, newdata = pick(everything())),
          Dn = predict(model_N, newdata = pick(everything())),
          Dp = predict(model_P, newdata = pick(everything()))) |> 
@@ -447,7 +446,7 @@ mutate(lwa = NA, lwb = NA, linf = NA, K = NA, t = NA) |>
               mutate(Dataset = "FishBase") |> rename(t0 = t) |> 
               relocate(Dataset, .after = t0)) |> 
   relocate(Dataset, .after = t0) |> group_by(Species) |> 
-  summarise(across(everything(), ~ first(na.omit(.x))), .groups = "drop")  |> 
+  summarise(across(everything(), ~ .x[!is.na(.x)][1]), .groups = "drop")  |> 
   fill_trait_hierarchy("lwa") |> fill_trait_hierarchy("lwb") |> fill_trait_hierarchy("linf") |> 
   fill_trait_hierarchy("K") |> fill_trait_hierarchy("t0") |> 
   
@@ -458,7 +457,7 @@ mutate(r = NA) |>
               mutate(Dataset = "FishBase") |> 
               relocate(Dataset, .after = r)) |> 
   relocate(Dataset, .after = r) |> group_by(Species) |> 
-  summarise(across(everything(), ~ first(na.omit(.x))), .groups = "drop")  |> 
+  summarise(across(everything(), ~ .x[!is.na(.x)][1]), .groups = "drop")  |> 
   fill_trait_hierarchy("r") |> 
   
   ###### 7.6 Add Metabolism data     ----
@@ -467,7 +466,7 @@ mutate(r = NA) |>
 # And theta  = (SMR_gC_day + MMR_gC_day) / (2 * SMR_gC_day)
 mutate(alpha  = round(fixef(SMR_Weight_relationship)["log_weight", "Estimate"], 3)) |> 
   dplyr::filter(Dataset == "B_Useful_MED") |> 
-  relocate(Dataset, .after = alpha) |> select(-t) |> 
+  relocate(Dataset, .after = alpha) |> dplyr::select(-t) |> 
   
   ##### 7.7 Format data to match obs ----
 mutate(Species = case_when(

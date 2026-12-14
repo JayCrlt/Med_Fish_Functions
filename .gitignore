@@ -24,3 +24,6 @@ Outputs/Graphical_Abstract/Data/*.nc
 Outputs/FLUXGLOB/dat_proc/FLUXGLOB_Checkpoint
 Outputs/FLUXGLOB/dat_proc/FLUXGLOB_with_fluxes.RData
 Outputs/FLUXGLOB/dat_proc/FLUXGLOB_fig3_objects.RData
+# Regenerable size-sensitivity copies
+Outputs/dat_proc/Outputs_size/*/dat_proc/
+Outputs/dat_proc/R_size_correction.rds

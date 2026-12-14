@@ -39,15 +39,15 @@ phy_lw$tip.label     <- gsub(" ", "_", phy_lw$tip.label)
 
 Med_all = Med_all |> 
   mutate(Species = gsub("_", " ", Species)) |> 
-  left_join((rfishbase::load_taxa() |> select(Species, SpecCode)), by = "Species") |> 
+  left_join((rfishbase::load_taxa() |> dplyr::select(Species, SpecCode)), by = "Species") |> 
   mutate(Genus = ifelse(grepl("spp\\.", Species), word(Species, 1), Genus)) |> 
-  left_join((rfishbase::popchar() |> select(SpecCode, Wmax)), by = "SpecCode", relationship = "many-to-many") |> 
+  left_join((rfishbase::popchar() |> dplyr::select(SpecCode, Wmax)), by = "SpecCode", relationship = "many-to-many") |> 
   group_by(Species) |> slice_max(order_by = Wmax, n = 1, with_ties = FALSE) |> ungroup() |> 
-  left_join((rfishbase::popgrowth() |> select(SpecCode, Winfinity)), by = "SpecCode", relationship = "many-to-many") |> 
+  left_join((rfishbase::popgrowth() |> dplyr::select(SpecCode, Winfinity)), by = "SpecCode", relationship = "many-to-many") |> 
   group_by(Species) |> slice_max(order_by = Winfinity, n = 1, with_ties = FALSE) |> ungroup() |> 
   impute_trait_phylopars(trait_col = "Wmax", phy = phy_lw) |> fill_trait_hierarchy("Wmax") |> 
   impute_trait_phylopars(trait_col = "Winfinity", phy = phy_lw) |> fill_trait_hierarchy("Winfinity") |> 
-  select(-c(SpecCode, Wmax_type, Winfinity_type)) |> relocate(Dataset, .after = Winfinity) 
+  dplyr::select(-c(SpecCode, Wmax_type, Winfinity_type)) |> relocate(Dataset, .after = Winfinity) 
 
 Medits_total            <- Medits_total |> 
   mutate(sci.name = case_when(
@@ -72,7 +72,7 @@ Medit_FunCatch <- Medits_total |>
          theta  = (SMR + MMR) / (2 * SMR),
          HAUL_AREA = as.numeric(DISTANCE) * WING_OPENING,
          HAUL_VOLUME = as.numeric(DISTANCE) * WING_OPENING * VERTICAL_OPENING) |> 
-  select(-c(SMR, MMR, BOTTOM_TEMPERATURE_BEGINNING, BOTTOM_TEMPERATURE_END, Temp_anomaly, WING_OPENING, VERTICAL_OPENING)) |> 
+  dplyr::select(-c(SMR, MMR, BOTTOM_TEMPERATURE_BEGINNING, BOTTOM_TEMPERATURE_END, Temp_anomaly, WING_OPENING, VERTICAL_OPENING)) |> 
   relocate(c(HAUL_AREA, HAUL_VOLUME, TEMP), .after = DISTANCE) |> relocate(mdw, .after = lwb) |> 
   mutate(TL = (MASS_IND / lwa)^(1 / lwb))
 
@@ -126,7 +126,7 @@ pb <- txtProgressBar(min = 0, max = length(Medit_FunCatch$HEX_ID), style = 3)
 for(i in 1: length(Medit_FunCatch$HEX_ID)){
   tryCatch({
     invisible(capture.output({
-  model[[i]] <- extract(cnp_model_mcmc(TL = Medit_FunCatch$TL[i], param = param_dataset[[i]]), c("Fn","Fp", "Gc", "Ic"))}))
+  model[[i]] <- fishflux::extract(cnp_model_mcmc(TL = Medit_FunCatch$TL[i], param = param_dataset[[i]]), c("Fn","Fp", "Gc", "Ic"))}))
   Medit_FunCatch$Fn_mean[i] <- model[[i]]$Fn_mean
   Medit_FunCatch$Fn_Q1[i]   <- model[[i]]$`Fn_2.5%`
   Medit_FunCatch$Fn_Q3[i]   <- model[[i]]$`Fn_97.5%`
@@ -160,7 +160,7 @@ for(i in 1: length(Medit_FunCatch$HEX_ID)){
 Medit_FunCatch_without_NA = Medit_FunCatch |> 
   anti_join(Medit_FunCatch |> group_by(HEX_ID, HAUL_NUMBER, YEAR, MONTH, HAULING_TIME) |> 
               summarise(NaN_count = sum(is.nan(TEMP)), Total_count = n(), .groups = "drop") |> 
-              filter(NaN_count > 0) |> select(HEX_ID, YEAR), by = c("HEX_ID", "YEAR")) # Remove 501533 - 501403 = -130 obs (< -0.001%) 
+              filter(NaN_count > 0) |> dplyr::select(HEX_ID, YEAR), by = c("HEX_ID", "YEAR")) # Remove 501533 - 501403 = -130 obs (< -0.001%) 
 
 # Here added guilds
 Medit_FunCatch_without_NA <- Medit_FunCatch_without_NA |> full_join(Guilds) |> 
@@ -237,7 +237,7 @@ i = 321
 medits_coords <- Medit_FunCatch_without_NA_community |>
   mutate(Longitude = as.numeric(gsub(",", ".", MEAN_LONGITUDE_DEC)),
          Latitude  = as.numeric(gsub(",", ".", MEAN_LATITUDE_DEC))) |> drop_na(HEX_ID) |>
-  select(YEAR, Longitude, Latitude, Biomass, top1_Biomass, community_Fn, community_Fp, community_Gc, Ic_plank, 
+  dplyr::select(YEAR, Longitude, Latitude, Biomass, top1_Biomass, community_Fn, community_Fp, community_Gc, Ic_plank, 
          Ic_benthivorous, top1_community_Fn, top1_community_Fp, top1_community_Gc, top1_community_Ic_plank,
          top1_community_Ic_benthivorous)
 

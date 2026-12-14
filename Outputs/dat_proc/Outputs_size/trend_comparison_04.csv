@@ -1,0 +1,13 @@
+scenario,flux,n_hex,pct_same_class,pct_same_sign,pct_same_signif_cat,n_signif_sign_reversed,spearman_slopes,median_slope_ratio,pct_sig_neg_base,pct_sig_neg_sens,pct_sig_pos_base,pct_sig_pos_sens
+constant_1.5,Gc,1105,97,98.6,98.4,0,0.996,0.789,6.2,5.9,10.2,9.6
+constant_1.5,Fn,1105,98.6,99.3,99.4,0,0.9992,0.985,7.1,7.3,11.3,11.2
+constant_1.5,Fp,1105,97.8,99.1,98.7,0,0.9974,1.032,7.5,7.5,11.2,11.8
+constant_1.5,Ic_plank,1105,98.4,99.2,99.2,0,0.9972,0.934,6.3,6.5,8.4,8.3
+constant_1.5,Ic_benth,1105,98.2,99.1,99.1,0,0.9993,0.928,10.8,10.8,10.4,10
+constant_1.5,Multifunctionality,1105,98,98.7,99.3,0,0.9985,1.018,6.8,6.8,10.8,11
+decreasing,Gc,1105,90.6,93.9,96.7,0,0.9893,0.963,6.2,4.8,10.2,12.2
+decreasing,Fn,1105,98.6,99.2,99.4,0,0.9997,0.993,7.1,6.8,11.3,11.4
+decreasing,Fp,1105,97.6,98.4,99.3,0,0.9978,1.005,7.5,7.6,11.2,10.8
+decreasing,Ic_plank,1105,97.1,98.6,98.6,0,0.9962,0.981,6.3,5.4,8.4,9
+decreasing,Ic_benth,1105,96.1,98.3,97.8,0,0.9991,0.976,10.8,9.7,10.4,11.5
+decreasing,Multifunctionality,1105,96.1,97.7,98.4,0,0.9984,1.028,6.8,6.2,10.8,11.8
